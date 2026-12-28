@@ -6,6 +6,8 @@ dist/
 wheels/
 *.egg-info
 .venv
+.pytest_cache/
+.ruff_cache/
 
 # Local data and secrets
 data/
@@ -13,6 +15,18 @@ data/
 .env.*
 *.pem
 *.key
+
+# Terraform (never commit state, lock caches, or private tfvars containing emails/ARNs)
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*.backend.hcl
+!*.backend.hcl.example
+crash.log
+crash.*.log
 
 # Editors and OS
 .idea/

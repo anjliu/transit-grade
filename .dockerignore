@@ -1,0 +1,12 @@
+.git
+.github
+.cursor
+.claude
+.venv
+.pytest_cache
+.ruff_cache
+data
+infra
+tests
+*.md
+!README.md

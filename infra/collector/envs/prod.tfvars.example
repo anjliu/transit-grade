@@ -1,0 +1,6 @@
+aws_region          = "us-east-2"
+environment         = "prod"
+archive_bucket_name = "transit-grade-raw-prod-<unique-suffix>"
+instance_type       = "t4g.nano"
+collector_image     = "ghcr.io/anjliu/transit-grade-collector:<pin-git-sha-or-release-tag>"
+alert_email         = "you@example.com"

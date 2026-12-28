@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 1. Create a 1 GiB swap file before starting Docker to protect 512 MB t4g.nano from OOM spikes.
+if [ ! -f /swapfile ]; then
+  fallocate -l 1G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+# 2. Install Docker on Amazon Linux 2023 and enforce container log rotation limits.
+dnf install -y docker
+mkdir -p /etc/docker
+cat <<'EOF' > /etc/docker/daemon.json
+{
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "10m",
+    "max-file": "3"
+  }
+}
+EOF
+
+systemctl enable --now docker
+
+# 3. Prepare persistent EBS data directory owned by the container's non-root collector user (UID 10001).
+mkdir -p /var/lib/transit-grade
+chown -R 10001:10001 /var/lib/transit-grade
+
+# 4. Pull and run the collector container with strict memory bounds.
+docker pull "${collector_image}"
+docker rm -f transit-grade-collector || true
+docker run -d \
+  --name transit-grade-collector \
+  --restart unless-stopped \
+  --memory 300m \
+  --memory-swap 768m \
+  -v /var/lib/transit-grade:/data \
+  -e ENVIRONMENT="${environment}" \
+  -e STORAGE_MODE="s3" \
+  -e S3_BUCKET="${archive_bucket_name}" \
+  -e AWS_REGION="${aws_region}" \
+  -e CLOUDWATCH_ENABLED="true" \
+  -e CLOUDWATCH_NAMESPACE="${cloudwatch_namespace}" \
+  "${collector_image}"

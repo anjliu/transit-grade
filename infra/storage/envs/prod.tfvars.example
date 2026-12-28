@@ -1,0 +1,3 @@
+aws_region          = "us-east-2"
+environment         = "prod"
+archive_bucket_name = "transit-grade-raw-prod-<unique-suffix>"

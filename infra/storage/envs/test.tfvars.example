@@ -1,0 +1,3 @@
+aws_region          = "us-east-2"
+environment         = "test"
+archive_bucket_name = "transit-grade-raw-test-<unique-suffix>"

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [init, dev, main]
+  pull_request:
+    branches: [init, dev, main]
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Sync dependencies
+        run: uv sync
+
+      - name: Lint with ruff
+        run: uv run ruff check src tests
+
+      - name: Run unit tests
+        run: uv run pytest -v
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.17"
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive infra
+
+      - name: Validate bootstrap stack
+        working-directory: infra/bootstrap
+        run: terraform init -backend=false && terraform validate
+
+      - name: Validate storage stack
+        working-directory: infra/storage
+        run: terraform init -backend=false && terraform validate
+
+      - name: Validate collector stack
+        working-directory: infra/collector
+        run: terraform init -backend=false && terraform validate
