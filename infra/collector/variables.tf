@@ -42,6 +42,12 @@ variable "alert_email" {
   sensitive   = true
 }
 
+variable "collector_user_agent" {
+  description = "User-Agent sent to transit feeds, including a contact address. Pass via gitignored *.tfvars."
+  type        = string
+  default     = "transit-grade-collector/0.1"
+}
+
 variable "cloudwatch_namespace" {
   description = "CloudWatch custom metric namespace emitted by the collector."
   type        = string

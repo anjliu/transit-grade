@@ -44,4 +44,5 @@ docker run -d \
   -e AWS_REGION="${aws_region}" \
   -e CLOUDWATCH_ENABLED="true" \
   -e CLOUDWATCH_NAMESPACE="${cloudwatch_namespace}" \
+  -e USER_AGENT="${collector_user_agent}" \
   "${collector_image}"

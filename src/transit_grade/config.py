@@ -70,10 +70,7 @@ class CollectorConfig:
             bundle_interval_seconds=bundle_interval,
             gtfs_check_interval_seconds=gtfs_interval,
             http_timeout_seconds=float(os.environ.get("HTTP_TIMEOUT_SECONDS", "15")),
-            user_agent=os.environ.get(
-                "USER_AGENT",
-                "transit-grade-collector/0.1 (+https://github.com/anjliu/transit-grade)",
-            ).strip(),
+            user_agent=os.environ.get("USER_AGENT", "transit-grade-collector/0.1").strip(),
             cloudwatch_enabled=cloudwatch_enabled,
             cloudwatch_namespace=os.environ.get(
                 "CLOUDWATCH_NAMESPACE", "TransitGrade/Collector"
