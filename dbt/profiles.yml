@@ -1,0 +1,9 @@
+transit_grade:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('TRANSIT_GRADE_DB') }}"
+      threads: 4
+      settings:
+        TimeZone: America/Toronto

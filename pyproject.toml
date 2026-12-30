@@ -15,12 +15,23 @@ dependencies = [
 
 [project.scripts]
 transit-grade-collector = "transit_grade.collector:main"
+transit-grade-pipeline = "transit_grade.pipeline.cli:main" # needs the "pipeline" group
 
 [dependency-groups]
 dev = [
   "pytest>=8.3,<10",
   "ruff>=0.8,<1",
 ]
+pipeline = [
+    "dbt-core>=1.10,<2",
+    "dbt-duckdb>=1.10,<2",
+    "duckdb>=1.4,<3",
+    "gtfs-realtime-bindings>=2,<4",
+    "pyarrow>=20,<28",
+]
+
+[tool.uv]
+default-groups = ["dev", "pipeline"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/transit_grade"]
