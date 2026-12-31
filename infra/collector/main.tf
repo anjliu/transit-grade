@@ -125,6 +125,7 @@ resource "aws_instance" "collector" {
     aws_region           = var.aws_region
     collector_image      = var.collector_image
     cloudwatch_namespace = var.cloudwatch_namespace
+    collector_user_agent = var.collector_user_agent
   })
 
   tags = {
