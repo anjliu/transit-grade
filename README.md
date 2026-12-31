@@ -13,17 +13,22 @@ They share only the archive. The Parquet and the database can always be rebuilt 
 
 ## Run locally
 
-Collect data (stop with Ctrl+C):
+The AWS collector is the only process that writes the archive. Download new files into one shared folder, then run the same pipeline you will later run in production:
+
+```bash
+aws s3 sync s3://transit-grade-raw-prod-2026-12-30-19-39/ ~/transit-grade-data/prod/ \
+  --profile transit-grade --region us-east-2
+uv run transit-grade-pipeline run
+```
+
+`aws s3 sync` copies only new or changed files. Every branch reads `~/transit-grade-data/prod`. The pipeline only reads that folder and writes this checkout's `data/lake` and `data/transit_grade.duckdb`. Only new or changed hours are decoded.
+
+A short local collector run is only for testing collector changes:
 
 ```bash
 STORAGE_MODE=local DATA_DIR=data/dev LOCAL_OUTPUT_DIR=data/dev/local-archive \
   CLOUDWATCH_ENABLED=false uv run transit-grade-collector
-```
-
-Build or refresh the database. Only new or changed hours are decoded:
-
-```bash
-uv run transit-grade-pipeline run
+uv run transit-grade-pipeline run --archive data/dev/local-archive
 ```
 
 This writes `data/transit_grade.duckdb`:

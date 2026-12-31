@@ -12,6 +12,8 @@ from pathlib import Path
 from transit_grade.pipeline.ingest import clear_lake, ingest_gtfs, ingest_realtime
 
 DBT_DIR = Path(__file__).resolve().parents[3] / "dbt"
+# Outside the repo so every branch reads the same local copy of the production archive.
+DEFAULT_ARCHIVE = Path.home() / "transit-grade-data" / "prod"
 
 
 def build(lake: Path, database: Path, dbt_dir: Path = DBT_DIR) -> int:
@@ -32,7 +34,7 @@ def build(lake: Path, database: Path, dbt_dir: Path = DBT_DIR) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="transit-grade-pipeline", description=__doc__)
     parser.add_argument("command", choices=["ingest", "build", "run"])
-    parser.add_argument("--archive", type=Path, default=Path("data/dev/local-archive"))
+    parser.add_argument("--archive", type=Path, default=DEFAULT_ARCHIVE)
     parser.add_argument("--lake", type=Path, default=Path("data/lake"))
     parser.add_argument("--database", type=Path, default=Path("data/transit_grade.duckdb"))
     parser.add_argument("--date", help="only ingest this UTC date (YYYY-MM-DD)")
