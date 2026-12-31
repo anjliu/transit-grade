@@ -11,7 +11,21 @@ from transit_grade.feeds import RealtimeFeed
 
 
 def test_poll_once_records_success_and_failure(tmp_path: Path) -> None:
+    """Test poll_once.
+
+    Expected behaviour: poll_once fetches every configured feed for one poll,
+    writes successful payloads to the spool, and records every fetch in the
+    poll manifest, including HTTP errors and network failures. Failed feeds
+    do not produce a saved protobuf file.
+
+    How the test works: a fake HTTP transport returns vehicle bytes, a 502 for
+    trips, and a connection error for alerts. The test calls poll_once with
+    those three feeds, then checks the window id, the manifest lines, and that
+    the only saved protobuf is vehicles.pb.
+    """
+
     def handler(request: httpx.Request) -> httpx.Response:
+        """Return a vehicle payload, a trip-feed error, or a connection failure."""
         if request.url.path.endswith("/vehicles"):
             return httpx.Response(
                 200,

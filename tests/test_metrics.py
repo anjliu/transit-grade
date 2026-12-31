@@ -6,17 +6,34 @@ from transit_grade.metrics import CloudWatchMetricsEmitter
 
 
 class _FakeCloudWatchClient:
+    """CloudWatch client double that records metric calls or raises on demand."""
+
     def __init__(self, *, fail: bool = False) -> None:
+        """Optionally fail every metric publish, to simulate a CloudWatch error."""
         self.calls: list[dict[str, object]] = []
         self._fail = fail
 
     def put_metric_data(self, **kwargs: object) -> None:
+        """Store the metric payload, or raise if this client was created to fail."""
         if self._fail:
             raise RuntimeError("CloudWatch throttled")
         self.calls.append(kwargs)
 
 
 def test_cloudwatch_emitter_sends_heartbeat_and_swallows_errors() -> None:
+    """Test CloudWatchMetricsEmitter.emit_bundle_uploaded.
+
+    Expected behaviour: emit_bundle_uploaded publishes one CloudWatch
+    put_metric_data call containing BundleUploaded, BundleBytes, and
+    PollFetchErrors in the TransitGrade/Collector namespace. If that CloudWatch
+    call fails, emit_bundle_uploaded logs the error and returns without raising.
+
+    How the test works: the test creates the emitter without a real boto3
+    client and assigns _FakeCloudWatchClient as emitter._client. It calls
+    emit_bundle_uploaded once and checks the recorded namespace and metric
+    names. It then swaps in a fake client that raises and calls
+    emit_bundle_uploaded again; the test passes if that second call returns.
+    """
     emitter = CloudWatchMetricsEmitter.__new__(CloudWatchMetricsEmitter)
     emitter._namespace = "TransitGrade/Collector"
     emitter._environment = "test"

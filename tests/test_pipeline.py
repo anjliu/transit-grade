@@ -17,6 +17,7 @@ T0 = int(datetime(2026, 12, 28, 17, 0, tzinfo=UTC).timestamp())
 
 
 def _message(ts: int) -> gtfs_rt.FeedMessage:
+    """Build an empty GTFS-Realtime message with the given header timestamp."""
     message = gtfs_rt.FeedMessage()
     message.header.gtfs_realtime_version = "2.0"
     message.header.timestamp = ts
@@ -24,6 +25,7 @@ def _message(ts: int) -> gtfs_rt.FeedMessage:
 
 
 def _vehicles(ts: int, vehicle_ts: int) -> bytes:
+    """Serialize one vehicle report with separate feed and vehicle timestamps."""
     message = _message(ts)
     entity = message.entity.add(id="1")
     entity.vehicle.vehicle.id = "4401"
@@ -34,6 +36,7 @@ def _vehicles(ts: int, vehicle_ts: int) -> bytes:
 
 
 def _trips(ts: int, arrival: int) -> bytes:
+    """Serialize one trip update for route 510 with a predicted arrival time."""
     message = _message(ts)
     entity = message.entity.add(id="1")
     entity.trip_update.trip.trip_id = "100"
@@ -44,6 +47,7 @@ def _trips(ts: int, arrival: int) -> bytes:
 
 
 def _record(feed: str, payload: bytes | None, error: str | None = None) -> FeedFetchRecord:
+    """Build a manifest record for a successful fetch, or a failed fetch when payload is missing."""
     return FeedFetchRecord(
         feed=feed,
         url=f"https://example.test/{feed}",
@@ -62,11 +66,24 @@ def _record(feed: str, payload: bytes | None, error: str | None = None) -> FeedF
 
 
 def _add(decoder: HourDecoder, feed: str, payload: bytes | None, error: str | None = None) -> None:
+    """Feed one fake fetch into the decoder, including failed fetches with no payload."""
     record = _record(feed, payload, error).__dict__
     decoder.add_fetch("2026-12-28T17:00:05+00:00", record, payload, "b.tar.gz")
 
 
 def test_repeated_vehicle_reports_are_stored_once() -> None:
+    """Test HourDecoder.add_fetch and HourDecoder.tables for vehicle positions.
+
+    Expected behaviour: vehicle reports are de-duplicated on
+    (vehicle_id, vehicle_timestamp). Two polls that return the same vehicle
+    timestamp keep one row. A later report with a new vehicle timestamp is
+    stored as a second row. Missing trip and stop fields stay empty.
+
+    How the test works: it feeds three fake vehicle payloads into one decoder.
+    The first two share vehicle timestamp T0-10; the third uses T0+50. It then
+    reads vehicle_positions and checks the stored timestamps and that trip_id
+    and current_stop_sequence are None on the first row.
+    """
     decoder = HourDecoder()
     _add(decoder, "vehicles", _vehicles(T0, T0 - 10))
     _add(decoder, "vehicles", _vehicles(T0 + 30, T0 - 10))
@@ -79,6 +96,17 @@ def test_repeated_vehicle_reports_are_stored_once() -> None:
 
 
 def test_trip_updates_keep_first_and_last_prediction() -> None:
+    """Test HourDecoder.add_fetch and HourDecoder.tables for trip updates.
+
+    Expected behaviour: repeated predictions for the same trip and stop are
+    collapsed into one row. That row keeps the first predicted arrival, the
+    last predicted arrival, the last observation time, and the number of
+    observations.
+
+    How the test works: it feeds three fake trip-update payloads for the same
+    stop, with predicted arrivals T0+300, T0+340, and T0+320. It then reads
+    the single stop_predictions row and checks those four values.
+    """
     decoder = HourDecoder()
     for offset, arrival in ((0, 300), (30, 340), (60, 320)):
         _add(decoder, "trips", _trips(T0 + offset, T0 + arrival))
@@ -91,6 +119,18 @@ def test_trip_updates_keep_first_and_last_prediction() -> None:
 
 
 def test_failed_empty_and_corrupt_fetches_are_recorded_without_rows() -> None:
+    """Test HourDecoder.add_fetch and HourDecoder.tables for failed fetches.
+
+    Expected behaviour: every fetch is recorded in feed_fetches. A missing
+    payload keeps the HTTP error. A valid empty feed has entity_count 0 and no
+    error. Undecodable bytes become a DecodeError. None of these fetches create
+    vehicle or trip rows.
+
+    How the test works: it feeds a failed vehicle fetch with no payload, a
+    header-only subway_trips message, and corrupt trip bytes. It then checks
+    the three feed_fetches rows and that vehicle_positions and
+    stop_predictions are empty.
+    """
     decoder = HourDecoder()
     _add(decoder, "vehicles", None, "HTTP 503")
     _add(decoder, "subway_trips", _message(T0).SerializeToString())
@@ -105,6 +145,18 @@ def test_failed_empty_and_corrupt_fetches_are_recorded_without_rows() -> None:
 
 
 def test_ingest_reads_collector_bundles_and_skips_unchanged_hours(tmp_path: Path) -> None:
+    """Test ingest_realtime.
+
+    Expected behaviour: ingest_realtime decodes collector bundles into lake
+    Parquet and returns the number of hours written. A later run with the same
+    inputs skips that hour and returns 0.
+
+    How the test works: it builds one collector bundle with a single vehicle
+    payload, uploads it to a local archive, and calls ingest_realtime. It
+    checks that one hour was written and that the vehicle Parquet file has one
+    row. It then calls ingest_realtime again and checks that the return value
+    is 0.
+    """
     payload = _vehicles(T0, T0 - 10)
     spool = BundleSpool(tmp_path / "spool", agency="ttc", interval_seconds=300)
     spool.record_poll(
@@ -124,6 +176,16 @@ def test_ingest_reads_collector_bundles_and_skips_unchanged_hours(tmp_path: Path
 
 
 def test_clear_lake_refuses_unrelated_folder(tmp_path: Path) -> None:
+    """Test clear_lake.
+
+    Expected behaviour: clear_lake deletes a pipeline lake, and refuses to
+    delete a folder that does not contain the ingest marker. A refused delete
+    leaves the folder's files in place.
+
+    How the test works: it creates a temporary folder with keep.txt and no
+    _ingested marker, calls clear_lake, and checks that ValueError is raised
+    and keep.txt still exists.
+    """
     (tmp_path / "keep.txt").write_text("raw")
     with pytest.raises(ValueError, match="refusing"):
         clear_lake(tmp_path)

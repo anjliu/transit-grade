@@ -12,12 +12,25 @@ from transit_grade.storage import LocalStorageSink
 
 
 def test_gtfs_archiver_versions_by_sha256_and_skips_unchanged(tmp_path: Path) -> None:
+    """Test StaticGtfsArchiver.sync_all.
+
+    Expected behaviour: sync_all downloads a schedule zip only when the remote
+    ETag has changed. A new zip is stored under its SHA-256 digest. An unchanged
+    ETag skips the download and uploads nothing.
+
+    How the test works: a fake HTTP transport serves a CKAN catalog, HEAD ETag
+    checks, and the current zip bytes. The test calls sync_all three times:
+    first with version 1, then again with the same ETag, then with a new ETag
+    and new bytes. It checks the returned archive keys, the metadata SHA-256,
+    and that the zip was downloaded only on the first and third calls.
+    """
     zip_v1 = b"PK\x03\x04schedule-version-1"
     zip_v2 = b"PK\x03\x04schedule-version-2"
     current = {"body": zip_v1, "etag": '"etag-1"'}
     get_count = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
+        """Serve a fake CKAN catalog, ETag checks, and the current schedule zip."""
         nonlocal get_count
         if "package_show" in str(request.url):
             return httpx.Response(
