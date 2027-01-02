@@ -73,11 +73,11 @@ def ingest_hour(hour_dir: Path, lake: Path) -> tuple[str, dict[str, int] | None]
 
 def ingest_realtime(
     archive: Path, lake: Path, *, agency: str = "ttc", date: str | None = None, workers: int = 4
-) -> int:
-    """Ingest every changed UTC hour, optionally limited to one UTC date. Returns hours written."""
+) -> list[str]:
+    """Ingest changed UTC hours, optionally for one UTC date. Returns written partitions."""
     pattern = f"date={date or '*'}/hour=*"
     hour_dirs = sorted((archive / "raw" / f"agency={agency}").glob(pattern))
-    written = 0
+    written: list[str] = []
     # Spawn, not fork: pyarrow and duckdb start threads, and forking those can deadlock.
     context = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
@@ -85,7 +85,7 @@ def ingest_realtime(
             if counts is None:
                 logger.info("Unchanged %s", partition)
             else:
-                written += 1
+                written.append(partition)
                 logger.info("Ingested %s %s", partition, counts)
     return written
 

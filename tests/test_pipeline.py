@@ -9,6 +9,15 @@ from google.transit import gtfs_realtime_pb2 as gtfs_rt
 
 from transit_grade.bundler import BundleSpool, FeedFetchRecord
 from transit_grade.metrics import NoopMetricsEmitter
+from transit_grade.pipeline.cli import (
+    DEFAULT_ARCHIVE,
+    DEFAULT_DATABASE,
+    DEFAULT_LAKE,
+    build,
+    main,
+    needs_full_refresh,
+    resolve_pipeline_paths,
+)
 from transit_grade.pipeline.decode import HourDecoder
 from transit_grade.pipeline.ingest import clear_lake, ingest_realtime
 from transit_grade.storage import LocalStorageSink
@@ -148,14 +157,14 @@ def test_ingest_reads_collector_bundles_and_skips_unchanged_hours(tmp_path: Path
     """Test ingest_realtime.
 
     Expected behaviour: ingest_realtime decodes collector bundles into lake
-    Parquet and returns the number of hours written. A later run with the same
-    inputs skips that hour and returns 0.
+    Parquet and returns the written hour partitions. A later run with the same
+    inputs skips that hour and returns an empty list.
 
     How the test works: it builds one collector bundle with a single vehicle
     payload, uploads it to a local archive, and calls ingest_realtime. It
-    checks that one hour was written and that the vehicle Parquet file has one
-    row. It then calls ingest_realtime again and checks that the return value
-    is 0.
+    checks that the written partition is that hour and that the vehicle
+    Parquet file has one row. It then calls ingest_realtime again and checks
+    that the return value is empty.
     """
     payload = _vehicles(T0, T0 - 10)
     spool = BundleSpool(tmp_path / "spool", agency="ttc", interval_seconds=300)
@@ -169,10 +178,10 @@ def test_ingest_reads_collector_bundles_and_skips_unchanged_hours(tmp_path: Path
     archive, lake = tmp_path / "archive", tmp_path / "lake"
     spool.upload_ready_bundles(LocalStorageSink(archive), NoopMetricsEmitter(), later)
 
-    assert ingest_realtime(archive, lake, workers=1) == 1
+    assert ingest_realtime(archive, lake, workers=1) == ["date=2026-12-28/hour=17"]
     part = lake / "vehicle_positions/date=2026-12-28/hour=17/part.parquet"
     assert pq.read_metadata(part).num_rows == 1
-    assert ingest_realtime(archive, lake, workers=1) == 0
+    assert ingest_realtime(archive, lake, workers=1) == []
 
 
 def test_clear_lake_refuses_unrelated_folder(tmp_path: Path) -> None:
@@ -190,3 +199,214 @@ def test_clear_lake_refuses_unrelated_folder(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="refusing"):
         clear_lake(tmp_path)
     assert (tmp_path / "keep.txt").exists()
+
+
+def test_full_refresh_when_ingest_writes_hours_outside_the_lookback() -> None:
+    """Test needs_full_refresh.
+
+    Expected behaviour: a normal run that only writes recent hours stays
+    incremental. A rebuild, a new GTFS version, or an hour older than the
+    48-hour lookback requires a full refresh of the fact tables.
+
+    How the test works: it calls needs_full_refresh with a frozen clock of
+    2026-12-31 18:00 UTC. A hour from that afternoon returns false. An hour
+    from three days earlier, a GTFS write, and rebuild=True each return true.
+    """
+    now = datetime(2026, 12, 31, 18, 0, tzinfo=UTC)
+    assert not needs_full_refresh(["date=2026-12-31/hour=17"], now=now)
+    assert needs_full_refresh(["date=2026-12-28/hour=17"], now=now)
+    assert needs_full_refresh([], gtfs_written=1, now=now)
+    assert needs_full_refresh([], rebuild=True, now=now)
+
+
+def test_dev_paths_keep_the_existing_local_defaults() -> None:
+    """Test resolve_pipeline_paths for the default dev target.
+
+    Expected behaviour: omitting archive, lake, and database keeps the current
+    local defaults. The target is dev. dbt artifacts stay next to the database.
+
+    How the test works: it resolves a dev run with every optional path unset
+    and checks the archive, lake, database, and dbt artifact paths.
+    """
+    paths = resolve_pipeline_paths(
+        command="run",
+        target="dev",
+        archive=None,
+        lake=None,
+        database=None,
+        environ={},
+    )
+    assert paths.target == "dev"
+    assert paths.archive == DEFAULT_ARCHIVE
+    assert paths.lake == DEFAULT_LAKE
+    assert paths.database == DEFAULT_DATABASE
+    assert paths.dbt_target_path == DEFAULT_DATABASE.parent / "dbt" / "target"
+    assert paths.dbt_log_path == DEFAULT_DATABASE.parent / "dbt" / "logs"
+
+
+def test_prod_paths_are_derived_from_the_absolute_root(tmp_path: Path) -> None:
+    """Test resolve_pipeline_paths for an explicit prod target.
+
+    Expected behaviour: production lake, database, and dbt artifacts are
+    derived from TRANSIT_GRADE_PROD_ROOT. Production ingest requires an
+    explicit absolute archive.
+
+    How the test works: it points the prod root and archive at temporary
+    folders and checks the derived paths.
+    """
+    root = tmp_path / "prod-root"
+    archive = tmp_path / "archive"
+    root.mkdir()
+    archive.mkdir()
+    paths = resolve_pipeline_paths(
+        command="run",
+        target="prod",
+        archive=archive,
+        lake=None,
+        database=None,
+        environ={"TRANSIT_GRADE_PROD_ROOT": str(root)},
+    )
+    assert paths.target == "prod"
+    assert paths.archive == archive
+    assert paths.lake == root / "lake"
+    assert paths.database == root / "transit_grade.duckdb"
+    assert paths.dbt_target_path == root / "dbt" / "target"
+    assert paths.dbt_log_path == root / "dbt" / "logs"
+
+
+def test_prod_rejects_missing_or_conflicting_configuration(tmp_path: Path) -> None:
+    """Test resolve_pipeline_paths for incomplete or conflicting prod settings.
+
+    Expected behaviour: missing root, a relative root, a missing archive, a
+    relative archive, and lake, database, or environment paths that disagree
+    with the derived production locations all raise ValueError.
+
+    How the test works: it calls resolve_pipeline_paths with each invalid
+    combination and checks the error text.
+    """
+    root = tmp_path / "prod-root"
+    archive = tmp_path / "archive"
+    with pytest.raises(ValueError, match="TRANSIT_GRADE_PROD_ROOT is required"):
+        resolve_pipeline_paths(
+            command="run",
+            target="prod",
+            archive=archive,
+            lake=None,
+            database=None,
+            environ={},
+        )
+    with pytest.raises(ValueError, match="must be an absolute path"):
+        resolve_pipeline_paths(
+            command="build",
+            target="prod",
+            archive=None,
+            lake=None,
+            database=None,
+            environ={"TRANSIT_GRADE_PROD_ROOT": "relative-prod"},
+        )
+    with pytest.raises(ValueError, match="--archive is required"):
+        resolve_pipeline_paths(
+            command="ingest",
+            target="prod",
+            archive=None,
+            lake=None,
+            database=None,
+            environ={"TRANSIT_GRADE_PROD_ROOT": str(root)},
+        )
+    with pytest.raises(ValueError, match="--archive must be an absolute path"):
+        resolve_pipeline_paths(
+            command="run",
+            target="prod",
+            archive=Path("relative-archive"),
+            lake=None,
+            database=None,
+            environ={"TRANSIT_GRADE_PROD_ROOT": str(root)},
+        )
+    with pytest.raises(ValueError, match="--lake conflicts"):
+        resolve_pipeline_paths(
+            command="build",
+            target="prod",
+            archive=None,
+            lake=tmp_path / "other-lake",
+            database=None,
+            environ={"TRANSIT_GRADE_PROD_ROOT": str(root)},
+        )
+    with pytest.raises(ValueError, match="TRANSIT_GRADE_DB conflicts"):
+        resolve_pipeline_paths(
+            command="build",
+            target="prod",
+            archive=None,
+            lake=None,
+            database=None,
+            environ={
+                "TRANSIT_GRADE_PROD_ROOT": str(root),
+                "TRANSIT_GRADE_DB": str(tmp_path / "other.duckdb"),
+            },
+        )
+
+
+def test_prod_missing_root_fails_before_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test transit-grade-pipeline run --target prod with no production root.
+
+    Expected behaviour: the command exits before ingest or rebuild, and the
+    working directory stays empty.
+
+    How the test works: it runs main in a temporary directory without
+    TRANSIT_GRADE_PROD_ROOT and checks that SystemExit is raised and no files
+    appear.
+    """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("TRANSIT_GRADE_PROD_ROOT", raising=False)
+    archive = str(tmp_path / "archive")
+    monkeypatch.setattr(
+        "sys.argv",
+        ["transit-grade-pipeline", "run", "--target", "prod", "--archive", archive],
+    )
+    with pytest.raises(SystemExit, match="2"):
+        main()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_build_passes_the_selected_target_to_dbt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test build.
+
+    Expected behaviour: build forwards --target to dbt and uses the supplied
+    artifact directories.
+
+    How the test works: it replaces subprocess.run with a recorder, calls
+    build for prod, and checks the dbt command and environment.
+    """
+    recorded: dict[str, object] = {}
+
+    def fake_run(command: list[str], env: dict[str, str], check: bool) -> object:
+        recorded["command"] = command
+        recorded["env"] = env
+        recorded["check"] = check
+        return type("Result", (), {"returncode": 0})()
+
+    monkeypatch.setattr("transit_grade.pipeline.cli.subprocess.run", fake_run)
+    root = tmp_path / "prod-root"
+    lake = root / "lake"
+    database = root / "transit_grade.duckdb"
+    assert (
+        build(
+            lake,
+            database,
+            target="prod",
+            dbt_target_path=root / "dbt" / "target",
+            dbt_log_path=root / "dbt" / "logs",
+            prod_root=root,
+        )
+        == 0
+    )
+    command = recorded["command"]
+    assert isinstance(command, list)
+    assert command[-2:] == ["--target", "prod"]
+    env = recorded["env"]
+    assert isinstance(env, dict)
+    assert env["TRANSIT_GRADE_PROD_ROOT"] == str(root.resolve())
+    assert env["DBT_TARGET_PATH"] == str(root / "dbt" / "target")

@@ -1,9 +1,17 @@
 transit_grade:
-  target: local
+  target: dev
   outputs:
-    local:
+    dev:
       type: duckdb
       path: "{{ env_var('TRANSIT_GRADE_DB') }}"
+      schema: transit
+      threads: 4
+      settings:
+        TimeZone: America/Toronto
+    prod:
+      type: duckdb
+      path: "{{ env_var('TRANSIT_GRADE_PROD_ROOT') }}/transit_grade.duckdb"
+      schema: transit
       threads: 4
       settings:
         TimeZone: America/Toronto

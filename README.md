@@ -21,7 +21,22 @@ aws s3 sync s3://transit-grade-raw-prod-2026-12-30-19-39/ ~/transit-grade-data/p
 uv run transit-grade-pipeline run
 ```
 
-`aws s3 sync` copies only new or changed files. Every branch reads `~/transit-grade-data/prod`. The pipeline only reads that folder and writes this checkout's `data/lake` and `data/transit_grade.duckdb`. Only new or changed hours are decoded.
+`aws s3 sync` copies only new or changed files. Every branch reads `~/transit-grade-data/prod`. The default pipeline target is `dev`. It only reads that folder and writes this checkout's `data/lake` and `data/transit_grade.duckdb`. Only new or changed hours are decoded. The Git branch never selects the target.
+
+```bash
+uv run transit-grade-pipeline run --target dev
+```
+
+`dev` is implied when `--target` is omitted. dbt uses one profile, `transit_grade`, with `dev` as the default target. Staging stays in `transit_staging` and marts stay in `transit`.
+
+A production run is explicit. Set an absolute `TRANSIT_GRADE_PROD_ROOT`, pass `--target prod`, and pass a read-only archive. The pipeline derives `lake/`, `transit_grade.duckdb`, and dbt artifacts under that root and refuses missing or conflicting paths before it writes anything:
+
+```bash
+TRANSIT_GRADE_PROD_ROOT=/var/lib/transit-grade/prod \
+  uv run transit-grade-pipeline run --target prod --archive /var/lib/transit-grade/archive
+```
+
+The future `main` release job should run that production command as its own batch process, separate from the collector. Incremental state needs persistent storage with a single writer. This repository does not provision, schedule, or deploy that job. Feature branches still merge to `dev`, then `dev` merges to `main`.
 
 A short local collector run is only for testing collector changes:
 
@@ -31,21 +46,34 @@ STORAGE_MODE=local DATA_DIR=data/dev LOCAL_OUTPUT_DIR=data/dev/local-archive \
 uv run transit-grade-pipeline run --archive data/dev/local-archive
 ```
 
-This writes `data/transit_grade.duckdb`:
+This writes `data/transit_grade.duckdb`. Analysis tables live in the `transit` schema. The ERD and data-flow diagrams are in [docs/dimensional_model.md](docs/dimensional_model.md).
+
+Generate the dbt docs from the built database, then serve them locally. `dbt docs serve` usually opens `http://localhost:8080`:
+
+```bash
+export TRANSIT_GRADE_LAKE="$PWD/data/lake"
+export TRANSIT_GRADE_DB="$PWD/data/transit_grade.duckdb"
+uv run dbt docs generate --project-dir dbt --profiles-dir dbt --target dev
+uv run dbt docs serve --project-dir dbt --profiles-dir dbt --target dev
+```
 
 | Table | One row per |
 | --- | --- |
-| `fct_stop_events` | service date, trip and stop: last predicted arrival, schedule, delay |
-| `fct_vehicle_positions` | vehicle GPS report |
-| `fct_alerts` | service alert |
-| `dim_routes`, `dim_stops` | route; realtime stop ID with its shared stop ID |
-| `feed_coverage` | feed and hour: how complete collection was |
+| `transit.fct_vehicle_position` | vehicle GPS report |
+| `transit.fct_alert` | service alert |
+| `transit.bridge_alert_route`, `transit.bridge_alert_stop` | alert membership on a route or stop |
+| `transit.fct_feed_fetch` | collector poll of one feed |
+| `transit.agg_feed_coverage` | feed and hour: how complete collection was |
+| `transit.dim_date`, `transit.dim_time` | calendar date; minute of day |
+| `transit.dim_route`, `transit.dim_stop`, `transit.dim_trip`, `transit.dim_vehicle` | route, stop, archived trip, vehicle |
+| lookup dimensions | mode, route type, location type, direction, status, occupancy, schedule relationship, feed, alert cause, alert effect |
 
 Things to know before analyzing:
 
-- `estimated_arrival_at` is TTC's last published prediction, not a measured arrival. Filter on `is_final_estimate`.
-- `delay_seconds` is empty for the subway, whose realtime trip IDs do not line up with scheduled times.
+- Prediction facts are excluded for now. GPS reports, alerts, and polls are the observed events.
+- Join facts to dimensions on the surrogate keys. Unknown or missing values use key `-1`.
 - Join routes and stops on `mode` as well as the ID. Surface route 1 is a shuttle bus; subway route 1 is Line 1.
-- Short collection windows over-represent early vehicles. Check `feed_coverage` first.
+- `dim_trip` keeps every archived schedule version. A GPS report matches the surface trip whose `valid_from`/`valid_to` covers the report's Toronto date.
+- Short collection windows over-represent early vehicles. Check `agg_feed_coverage` first.
 
 Contains information licensed under the Open Government Licence – Toronto.

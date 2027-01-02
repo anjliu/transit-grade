@@ -21,7 +21,8 @@ class _FakeCloudWatchClient:
 
 
 def test_cloudwatch_emitter_sends_heartbeat_and_swallows_errors() -> None:
-    """Test CloudWatchMetricsEmitter.emit_bundle_uploaded.
+    """
+    For testing CloudWatchMetricsEmitter.emit_bundle_uploaded.
 
     Expected behaviour: emit_bundle_uploaded publishes one CloudWatch
     put_metric_data call containing BundleUploaded, BundleBytes, and

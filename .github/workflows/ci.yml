@@ -24,6 +24,17 @@ jobs:
       - name: Run unit tests
         run: uv run pytest -v
 
+      - name: Parse dbt for dev and prod
+        env:
+          DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+          TRANSIT_GRADE_DB: ${{ runner.temp }}/dev/transit_grade.duckdb
+          TRANSIT_GRADE_LAKE: ${{ runner.temp }}/dev/lake
+          TRANSIT_GRADE_PROD_ROOT: ${{ runner.temp }}/prod
+        run: |
+          mkdir -p "$TRANSIT_GRADE_LAKE" "$TRANSIT_GRADE_PROD_ROOT"
+          uv run dbt parse --project-dir dbt --profiles-dir dbt --target dev
+          uv run dbt parse --project-dir dbt --profiles-dir dbt --target prod
+
   terraform:
     runs-on: ubuntu-latest
     steps:

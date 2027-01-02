@@ -1,0 +1,348 @@
+models:
+  - name: fct_vehicle_position
+    description: >
+      One GPS report per vehicle timestamp. Surface vehicles only.
+      Incremental merge on vehicle_id and vehicle_timestamp.
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [vehicle_position_key]
+      - type: unique
+        columns: [vehicle_id, vehicle_timestamp]
+    columns:
+      - name: vehicle_position_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: date_key
+        data_type: integer
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: time_key
+        data_type: integer
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_time')
+                field: time_key
+      - name: mode_key
+        data_type: integer
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_mode')
+                field: mode_key
+      - name: vehicle_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_vehicle')
+                field: vehicle_key
+      - name: route_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_route')
+                field: route_key
+      - name: trip_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_trip')
+                field: trip_key
+      - name: stop_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_stop')
+                field: stop_key
+      - name: vehicle_status_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_vehicle_status')
+                field: vehicle_status_key
+      - name: occupancy_status_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_occupancy_status')
+                field: occupancy_status_key
+      - name: schedule_relationship_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_schedule_relationship')
+                field: schedule_relationship_key
+      - name: vehicle_id
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: vehicle_timestamp
+        data_type: timestamp with time zone
+        constraints: [{type: not_null}]
+      - name: feed_timestamp
+        data_type: timestamp with time zone
+      - name: local_date
+        data_type: date
+      - name: trip_id
+        data_type: varchar
+      - name: route_id
+        data_type: varchar
+      - name: stop_id
+        data_type: varchar
+      - name: current_stop_sequence
+        data_type: integer
+      - name: latitude
+        data_type: double
+      - name: longitude
+        data_type: double
+      - name: bearing
+        data_type: float
+      - name: speed_mps
+        data_type: float
+      - name: report_age_seconds
+        data_type: bigint
+      - name: is_on_trip
+        data_type: boolean
+
+  - name: fct_alert
+    description: Service alerts aggregated across the archive.
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [alert_key]
+      - type: unique
+        columns: [alert_id, description_text]
+    columns:
+      - name: alert_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: first_seen_date_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_date')
+            to_columns: [date_key]
+      - name: first_seen_time_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_time')
+            to_columns: [time_key]
+      - name: last_seen_date_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_date')
+            to_columns: [date_key]
+      - name: last_seen_time_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_time')
+            to_columns: [time_key]
+      - name: alert_cause_key
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_alert_cause')
+            to_columns: [alert_cause_key]
+      - name: alert_effect_key
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_alert_effect')
+            to_columns: [alert_effect_key]
+      - name: alert_id
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: description_text
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: header_text
+        data_type: varchar
+      - name: first_seen_at
+        data_type: timestamp with time zone
+      - name: last_seen_at
+        data_type: timestamp with time zone
+      - name: duration_seconds
+        data_type: bigint
+
+  - name: fct_feed_fetch
+    description: One collector poll of one realtime feed.
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [feed_fetch_key]
+      - type: unique
+        columns: [feed, poll_started_at, fetched_at]
+    columns:
+      - name: feed_fetch_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: date_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_date')
+            to_columns: [date_key]
+      - name: time_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_time')
+            to_columns: [time_key]
+      - name: feed_key
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_feed')
+            to_columns: [feed_key]
+      - name: feed
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: poll_started_at
+        data_type: timestamp with time zone
+        constraints: [{type: not_null}]
+      - name: fetched_at
+        data_type: timestamp with time zone
+        constraints: [{type: not_null}]
+      - name: feed_timestamp
+        data_type: timestamp with time zone
+      - name: status_code
+        data_type: integer
+      - name: byte_length
+        data_type: bigint
+      - name: elapsed_ms
+        data_type: integer
+      - name: entity_count
+        data_type: integer
+      - name: error
+        data_type: varchar
+      - name: is_success
+        data_type: boolean
+
+  - name: bridge_alert_route
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [alert_key, route_key]
+    columns:
+      - name: alert_key
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('fct_alert')
+            to_columns: [alert_key]
+      - name: route_key
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_route')
+            to_columns: [route_key]
+
+  - name: bridge_alert_stop
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [alert_key, stop_key]
+    columns:
+      - name: alert_key
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('fct_alert')
+            to_columns: [alert_key]
+      - name: stop_key
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_stop')
+            to_columns: [stop_key]
+
+  - name: agg_feed_coverage
+    description: Collection completeness by feed and Toronto hour.
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [feed_key, date_key, hour_time_key]
+    columns:
+      - name: feed_key
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_feed')
+            to_columns: [feed_key]
+      - name: date_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_date')
+            to_columns: [date_key]
+      - name: hour_time_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_time')
+            to_columns: [time_key]
+      - name: polls
+        data_type: bigint
+      - name: failed_polls
+        data_type: bigint
+      - name: empty_polls
+        data_type: bigint
+      - name: distinct_snapshots
+        data_type: bigint
+      - name: minutes_covered
+        data_type: bigint
+      - name: hour_coverage
+        data_type: double
+      - name: avg_entities
+        data_type: double

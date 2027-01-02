@@ -1,0 +1,426 @@
+models:
+  - name: dim_date
+    description: Calendar dates for every observed event and GTFS validity window.
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [date_key]
+    columns:
+      - name: date_key
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: calendar_date
+        data_type: date
+      - name: year
+        data_type: integer
+      - name: quarter
+        data_type: integer
+      - name: month
+        data_type: integer
+      - name: month_name
+        data_type: varchar
+      - name: day_of_month
+        data_type: integer
+      - name: day_of_week
+        data_type: integer
+      - name: day_name
+        data_type: varchar
+      - name: iso_week
+        data_type: integer
+      - name: is_weekend
+        data_type: boolean
+
+  - name: dim_time
+    description: Minute of day in America/Toronto. time_key 0 is 00:00.
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [time_key]
+    columns:
+      - name: time_key
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: hour
+        data_type: integer
+      - name: minute
+        data_type: integer
+      - name: time_label
+        data_type: varchar
+      - name: period_of_day
+        data_type: varchar
+
+  - name: dim_mode
+    description: Surface versus subway. Route and stop IDs are unique only within a mode.
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [mode_key]
+      - type: unique
+        columns: [mode]
+    columns:
+      - name: mode_key
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: mode
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: mode_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_route_type
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [route_type_key]
+    columns:
+      - name: route_type_key
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: route_type
+        data_type: integer
+      - name: route_type_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_location_type
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [location_type_key]
+    columns:
+      - name: location_type_key
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: location_type
+        data_type: integer
+      - name: location_type_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_direction
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [direction_key]
+    columns:
+      - name: direction_key
+        data_type: integer
+        constraints: [{type: not_null}]
+      - name: direction_id
+        data_type: integer
+      - name: direction_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_vehicle_status
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [vehicle_status_key]
+      - type: unique
+        columns: [current_status]
+    columns:
+      - name: vehicle_status_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: current_status
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: current_status_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_occupancy_status
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [occupancy_status_key]
+      - type: unique
+        columns: [occupancy_status]
+    columns:
+      - name: occupancy_status_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: occupancy_status
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: occupancy_status_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_schedule_relationship
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [schedule_relationship_key]
+      - type: unique
+        columns: [schedule_relationship]
+    columns:
+      - name: schedule_relationship_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: schedule_relationship
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: schedule_relationship_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_feed
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [feed_key]
+      - type: unique
+        columns: [feed]
+    columns:
+      - name: feed_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: feed
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: feed_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_alert_cause
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [alert_cause_key]
+      - type: unique
+        columns: [cause]
+    columns:
+      - name: alert_cause_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: cause
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: cause_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_alert_effect
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [alert_effect_key]
+      - type: unique
+        columns: [effect]
+    columns:
+      - name: alert_effect_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: effect
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: effect_name
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_vehicle
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [vehicle_key]
+      - type: unique
+        columns: [vehicle_id]
+    columns:
+      - name: vehicle_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: vehicle_id
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_route
+    description: Type 1 route. Join on mode as well as route_id.
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [route_key]
+      - type: unique
+        columns: [mode, route_id]
+    columns:
+      - name: route_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: mode_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_mode')
+            to_columns: [mode_key]
+      - name: route_type_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_route_type')
+            to_columns: [route_type_key]
+      - name: mode
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: route_id
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: route_short_name
+        data_type: varchar
+      - name: route_long_name
+        data_type: varchar
+      - name: route_type
+        data_type: integer
+      - name: route_color
+        data_type: varchar
+
+  - name: dim_stop
+    description: Type 1 stop. One row per realtime stop ID, with a shared canonical stop ID.
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [stop_key]
+      - type: unique
+        columns: [mode, stop_id]
+    columns:
+      - name: stop_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: mode_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_mode')
+            to_columns: [mode_key]
+      - name: location_type_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_location_type')
+            to_columns: [location_type_key]
+      - name: parent_stop_key
+        data_type: bigint
+        constraints:
+          - type: not_null
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_stop')
+                field: stop_key
+      - name: mode
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: stop_id
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: canonical_stop_id
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: has_merged_match
+        data_type: boolean
+        constraints: [{type: not_null}]
+      - name: stop_code
+        data_type: varchar
+      - name: stop_name
+        data_type: varchar
+      - name: stop_lat
+        data_type: double
+      - name: stop_lon
+        data_type: double
+      - name: location_type
+        data_type: integer
+      - name: parent_station
+        data_type: varchar
+
+  - name: dim_trip
+    description: Archived GTFS trips with validity windows so facts can resolve trip_id as of a date.
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [trip_key]
+      - type: unique
+        columns: [gtfs_feed, gtfs_sha, trip_id]
+    columns:
+      - name: trip_key
+        data_type: bigint
+        constraints: [{type: not_null}]
+      - name: route_key
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_route')
+            to_columns: [route_key]
+      - name: direction_key
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_direction')
+            to_columns: [direction_key]
+      - name: gtfs_feed
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: gtfs_sha
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: trip_id
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: route_id
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: service_id
+        data_type: varchar
+      - name: trip_headsign
+        data_type: varchar
+      - name: direction_id
+        data_type: integer
+      - name: block_id
+        data_type: varchar
+      - name: shape_id
+        data_type: varchar
+      - name: valid_from
+        data_type: date
+      - name: valid_to
+        data_type: date
+      - name: mode
+        data_type: varchar
+        constraints: [{type: not_null}]
