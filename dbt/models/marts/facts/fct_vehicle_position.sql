@@ -1,10 +1,7 @@
 -- One row per vehicle GPS report. Surface vehicles only; TTC publishes none for the subway.
 {{
     config(
-        materialized='incremental',
-        incremental_strategy='merge',
-        unique_key=['vehicle_id', 'vehicle_timestamp'],
-        on_schema_change='append_new_columns'
+        unique_key='vehicle_position_key'
     )
 }}
 
@@ -14,16 +11,12 @@ with source as (
         timezone('{{ var("local_timezone") }}', v.vehicle_timestamp)::date as local_date
     from {{ ref('stg_vehicle_positions') }} as v
     {% if is_incremental() %}
-    where v.feed_timestamp >= (
-            select coalesce(max(feed_timestamp), '1970-01-01'::timestamptz)
-                - interval '{{ var("incremental_lookback_hours") }}' hour
-            from {{ this }}
-        )
-        or date_trunc('hour', timezone('UTC', v.feed_timestamp)) not in (
-            select distinct date_trunc('hour', timezone('UTC', feed_timestamp))
-            from {{ this }}
-        )
+    where {{ new_realtime_hours() }}
     {% endif %}
+    qualify row_number() over (
+        partition by v.vehicle_id, v.vehicle_timestamp
+        order by v.feed_timestamp
+    ) = 1
 )
 
 select
@@ -42,6 +35,8 @@ select
     s.vehicle_timestamp,
     s.feed_timestamp,
     s.local_date,
+    s.lake_date,
+    s.lake_hour,
     s.trip_id,
     s.route_id,
     s.stop_id,

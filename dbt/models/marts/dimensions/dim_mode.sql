@@ -1,3 +1,5 @@
+{{ config(unique_key='mode_key') }}
+
 select * from (
     values
         ({{ unknown_key() }}, 'unknown', 'Unknown'),

@@ -1,4 +1,10 @@
 -- Calendar dates covering GTFS validity and every observed fact timestamp.
+{{
+    config(
+        unique_key='date_key'
+    )
+}}
+
 with bounds as (
     select
         least(

@@ -1,7 +1,9 @@
 -- Type 1 stop dimension. One row per realtime stop ID, with the merged GTFS ID as the
 -- shared public key. Parent stations snowflake back to this same table.
+{{ config(unique_key='stop_key') }}
+
 with latest as (
-    select s.*
+    select s.*, v.archived_at as version_archived_at
     from {{ ref('stg_gtfs_stops') }} as s
     inner join {{ ref('stg_gtfs_versions') }} as v using (gtfs_feed, gtfs_sha)
     qualify row_number() over (
@@ -25,7 +27,8 @@ gtfs_stops as (
         s.stop_lat,
         s.stop_lon,
         coalesce(s.location_type, 0) as location_type,
-        coalesce(s.parent_station, m.parent_station) as parent_station
+        coalesce(s.parent_station, m.parent_station) as parent_station,
+        s.version_archived_at as archived_at
     from surface as s
     left join merged as m on s.stop_code = m.stop_id
 
@@ -41,7 +44,8 @@ gtfs_stops as (
         stop_lat,
         stop_lon,
         coalesce(location_type, 0),
-        parent_station
+        parent_station,
+        version_archived_at
     from merged
 ),
 
@@ -94,7 +98,8 @@ combined as (
         null,
         null,
         0,
-        null
+        null,
+        null::timestamptz
     from missing
 ),
 
@@ -112,7 +117,8 @@ keyed as (
         c.stop_lat,
         c.stop_lon,
         c.location_type,
-        c.parent_station
+        c.parent_station,
+        c.archived_at
     from combined as c
     inner join {{ ref('dim_mode') }} as m on m.mode = c.mode
     left join {{ ref('dim_location_type') }} as lt on lt.location_type = c.location_type
@@ -132,7 +138,8 @@ select
     null::double as stop_lat,
     null::double as stop_lon,
     null::integer as location_type,
-    null::varchar as parent_station
+    null::varchar as parent_station,
+    null::timestamptz as archived_at
 
 union all
 
@@ -150,7 +157,8 @@ select
     k.stop_lat,
     k.stop_lon,
     k.location_type,
-    k.parent_station
+    k.parent_station,
+    k.archived_at
 from keyed as k
 left join keyed as parent
     on parent.stop_id = k.parent_station

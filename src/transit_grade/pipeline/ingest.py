@@ -21,7 +21,7 @@ from transit_grade.pipeline.decode import HourDecoder
 logger = logging.getLogger(__name__)
 
 # Bump when decode output changes so every hour is rebuilt from the raw bundles.
-DECODER_VERSION = 1
+DECODER_VERSION = 2
 
 GTFS_TABLES = (
     "feed_info",

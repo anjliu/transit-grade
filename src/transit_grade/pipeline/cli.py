@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import subprocess
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from transit_grade.pipeline.ingest import clear_lake, ingest_gtfs, ingest_realtime
@@ -19,8 +19,6 @@ DBT_DIR = Path(__file__).resolve().parents[3] / "dbt"
 DEFAULT_ARCHIVE = Path.home() / "transit-grade-data" / "prod"
 DEFAULT_LAKE = Path("data/lake")
 DEFAULT_DATABASE = Path("data/transit_grade.duckdb")
-# Keep in sync with dbt vars.incremental_lookback_hours.
-INCREMENTAL_LOOKBACK_HOURS = 48
 
 
 @dataclass(frozen=True)
@@ -35,27 +33,15 @@ class PipelinePaths:
     dbt_log_path: Path
 
 
-def hour_start(partition: str) -> datetime:
-    """Parse a lake partition such as date=2026-12-28/hour=17 into a UTC hour start."""
-    date_part, hour_part = partition.split("/")
-    return datetime.strptime(
-        f"{date_part.removeprefix('date=')} {hour_part.removeprefix('hour=')}",
-        "%Y-%m-%d %H",
-    ).replace(tzinfo=UTC)
-
-
 def needs_full_refresh(
-    written_hours: list[str],
+    written_hours: list[str] | None = None,
     *,
     gtfs_written: int = 0,
     rebuild: bool = False,
-    now: datetime | None = None,
 ) -> bool:
-    """Older rewritten hours and new schedules are outside the incremental lookback."""
-    if rebuild or gtfs_written:
-        return True
-    cutoff = (now or datetime.now(UTC)) - timedelta(hours=INCREMENTAL_LOOKBACK_HOURS)
-    return any(hour_start(partition) < cutoff for partition in written_hours)
+    """Rewritten hours and new GTFS versions stay incremental; rebuild starts over."""
+    del written_hours, gtfs_written
+    return rebuild
 
 
 def _resolved(path: Path) -> Path:
@@ -162,6 +148,8 @@ def build(
     dbt_target_path: Path | None = None,
     dbt_log_path: Path | None = None,
     prod_root: Path | None = None,
+    incremental_hours: list[str] | None = None,
+    incremental_gtfs_written: int = 0,
 ) -> int:
     """Run dbt models and data tests into the DuckDB file."""
     database.parent.mkdir(parents=True, exist_ok=True)
@@ -169,8 +157,10 @@ def build(
         "TRANSIT_GRADE_LAKE": str(lake.resolve()),
         "TRANSIT_GRADE_DB": str(database.resolve()),
         "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
-        "DBT_TARGET_PATH": str(dbt_target_path or database.resolve().parent / "dbt" / "target"),
-        "DBT_LOG_PATH": str(dbt_log_path or database.resolve().parent / "dbt" / "logs"),
+        "DBT_TARGET_PATH": str(
+            (dbt_target_path or database.parent / "dbt" / "target").resolve()
+        ),
+        "DBT_LOG_PATH": str((dbt_log_path or database.parent / "dbt" / "logs").resolve()),
     }
     if prod_root is not None:
         env["TRANSIT_GRADE_PROD_ROOT"] = str(prod_root.resolve())
@@ -184,6 +174,13 @@ def build(
         str(dbt_dir),
         "--target",
         target,
+        "--vars",
+        json.dumps(
+            {
+                "incremental_hours": incremental_hours or [],
+                "incremental_gtfs_written": incremental_gtfs_written,
+            }
+        ),
     ]
     if full_refresh:
         command.append("--full-refresh")
@@ -239,13 +236,10 @@ def main() -> None:
         )
     if args.command in ("build", "run"):
         full_refresh = args.full_refresh or (
-            args.command == "run"
-            and needs_full_refresh(
-                written_hours, gtfs_written=gtfs_written, rebuild=args.rebuild
-            )
+            args.command == "run" and needs_full_refresh(rebuild=args.rebuild)
         )
         if full_refresh:
-            logging.info("Full-refreshing incremental fact tables")
+            logging.info("Full-refreshing incremental mart tables")
         sys.exit(
             build(
                 paths.lake,
@@ -255,6 +249,8 @@ def main() -> None:
                 dbt_target_path=paths.dbt_target_path,
                 dbt_log_path=paths.dbt_log_path,
                 prod_root=paths.database.parent if paths.target == "prod" else None,
+                incremental_hours=written_hours,
+                incremental_gtfs_written=gtfs_written,
             )
         )
 

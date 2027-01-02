@@ -1,4 +1,10 @@
--- One row per collector poll of one realtime feed.
+-- One collector poll of one realtime feed.
+{{
+    config(
+        unique_key='feed_fetch_key'
+    )
+}}
+
 select
     {{ surrogate_key(['f.feed', 'f.poll_started_at', 'f.fetched_at']) }} as feed_fetch_key,
     coalesce(d.date_key, {{ unknown_key() }}) as date_key,
@@ -8,6 +14,8 @@ select
     f.poll_started_at,
     f.fetched_at,
     f.feed_timestamp,
+    f.lake_date,
+    f.lake_hour,
     f.status_code::integer as status_code,
     f.byte_length::bigint as byte_length,
     f.elapsed_ms::integer as elapsed_ms,
@@ -21,3 +29,6 @@ left join {{ ref('dim_time') }} as tm
     on tm.time_key = {{ time_key('f.poll_started_at') }}
 left join {{ ref('dim_feed') }} as feed
     on feed.feed = f.feed
+{% if is_incremental() %}
+where {{ new_realtime_hours() }}
+{% endif %}

@@ -1,7 +1,12 @@
+{{ config(unique_key='feed_key') }}
+
 with observed as (
     select distinct feed
     from {{ ref('stg_feed_fetches') }}
     where feed is not null and feed <> ''
+    {% if is_incremental() and var('incremental_hours', []) | length > 0 %}
+        and {{ new_realtime_hours() }}
+    {% endif %}
 )
 
 select

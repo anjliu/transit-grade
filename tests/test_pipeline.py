@@ -104,27 +104,25 @@ def test_repeated_vehicle_reports_are_stored_once() -> None:
     assert rows[0]["current_stop_sequence"] is None
 
 
-def test_trip_updates_keep_first_and_last_prediction() -> None:
+def test_trip_updates_are_recorded_as_fetches_only() -> None:
     """Test HourDecoder.add_fetch and HourDecoder.tables for trip updates.
 
-    Expected behaviour: repeated predictions for the same trip and stop are
-    collapsed into one row. That row keeps the first predicted arrival, the
-    last predicted arrival, the last observation time, and the number of
-    observations.
+    Expected behaviour: a trip-update poll is stored in feed_fetches with its
+    entity count. The decoder writes no prediction table.
 
-    How the test works: it feeds three fake trip-update payloads for the same
-    stop, with predicted arrivals T0+300, T0+340, and T0+320. It then reads
-    the single stop_predictions row and checks those four values.
+    How the test works: it feeds one fake trips payload with a single stop
+    prediction, then checks the fetch row and that tables() has no
+    stop_predictions entry.
     """
     decoder = HourDecoder()
-    for offset, arrival in ((0, 300), (30, 340), (60, 320)):
-        _add(decoder, "trips", _trips(T0 + offset, T0 + arrival))
+    _add(decoder, "trips", _trips(T0, T0 + 300))
 
-    (row,) = decoder.tables()["stop_predictions"].to_pylist()
-    assert int(row["first_predicted_at"].timestamp()) - T0 == 300
-    assert int(row["last_predicted_at"].timestamp()) - T0 == 320
-    assert int(row["last_seen_at"].timestamp()) - T0 == 60
-    assert row["observations"] == 3
+    tables = decoder.tables()
+    (fetch,) = tables["feed_fetches"].to_pylist()
+    assert fetch["feed"] == "trips"
+    assert fetch["entity_count"] == 1
+    assert fetch["error"] is None
+    assert "stop_predictions" not in tables
 
 
 def test_failed_empty_and_corrupt_fetches_are_recorded_without_rows() -> None:
@@ -133,12 +131,11 @@ def test_failed_empty_and_corrupt_fetches_are_recorded_without_rows() -> None:
     Expected behaviour: every fetch is recorded in feed_fetches. A missing
     payload keeps the HTTP error. A valid empty feed has entity_count 0 and no
     error. Undecodable bytes become a DecodeError. None of these fetches create
-    vehicle or trip rows.
+    vehicle rows.
 
     How the test works: it feeds a failed vehicle fetch with no payload, a
     header-only subway_trips message, and corrupt trip bytes. It then checks
-    the three feed_fetches rows and that vehicle_positions and
-    stop_predictions are empty.
+    the three feed_fetches rows and that vehicle_positions is empty.
     """
     decoder = HourDecoder()
     _add(decoder, "vehicles", None, "HTTP 503")
@@ -150,7 +147,8 @@ def test_failed_empty_and_corrupt_fetches_are_recorded_without_rows() -> None:
     assert failed["error"] == "HTTP 503" and failed["entity_count"] is None
     assert empty["error"] is None and empty["entity_count"] == 0
     assert corrupt["error"].startswith("DecodeError")
-    assert tables["vehicle_positions"].num_rows == tables["stop_predictions"].num_rows == 0
+    assert tables["vehicle_positions"].num_rows == 0
+    assert "stop_predictions" not in tables
 
 
 def test_ingest_reads_collector_bundles_and_skips_unchanged_hours(tmp_path: Path) -> None:
@@ -201,22 +199,20 @@ def test_clear_lake_refuses_unrelated_folder(tmp_path: Path) -> None:
     assert (tmp_path / "keep.txt").exists()
 
 
-def test_full_refresh_when_ingest_writes_hours_outside_the_lookback() -> None:
+def test_full_refresh_only_when_rebuilding_the_lake() -> None:
     """Test needs_full_refresh.
 
-    Expected behaviour: a normal run that only writes recent hours stays
-    incremental. A rebuild, a new GTFS version, or an hour older than the
-    48-hour lookback requires a full refresh of the fact tables.
+    Expected behaviour: newly ingested or rewritten hours stay incremental,
+    including older rewritten hours and new GTFS versions. Only rebuild=True
+    forces a full refresh.
 
-    How the test works: it calls needs_full_refresh with a frozen clock of
-    2026-12-31 18:00 UTC. A hour from that afternoon returns false. An hour
-    from three days earlier, a GTFS write, and rebuild=True each return true.
+    How the test works: it calls needs_full_refresh with recent hours, an old
+    rewritten hour, a GTFS write, and rebuild=True.
     """
-    now = datetime(2026, 12, 31, 18, 0, tzinfo=UTC)
-    assert not needs_full_refresh(["date=2026-12-31/hour=17"], now=now)
-    assert needs_full_refresh(["date=2026-12-28/hour=17"], now=now)
-    assert needs_full_refresh([], gtfs_written=1, now=now)
-    assert needs_full_refresh([], rebuild=True, now=now)
+    assert not needs_full_refresh(["date=2026-12-31/hour=17"])
+    assert not needs_full_refresh(["date=2026-12-28/hour=17"])
+    assert not needs_full_refresh([], gtfs_written=1)
+    assert needs_full_refresh([], rebuild=True)
 
 
 def test_dev_paths_keep_the_existing_local_defaults() -> None:
@@ -405,7 +401,9 @@ def test_build_passes_the_selected_target_to_dbt(
     )
     command = recorded["command"]
     assert isinstance(command, list)
-    assert command[-2:] == ["--target", "prod"]
+    assert "--target" in command
+    assert command[command.index("--target") + 1] == "prod"
+    assert "--vars" in command
     env = recorded["env"]
     assert isinstance(env, dict)
     assert env["TRANSIT_GRADE_PROD_ROOT"] == str(root.resolve())

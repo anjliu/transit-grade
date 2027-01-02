@@ -1,8 +1,8 @@
 # Observed-event dimensional model
 
-This warehouse models records the TTC feeds actually observed: vehicle GPS reports, service alerts, and collector polls. Prediction facts are excluded for now. Inferred stop visits from `STOPPED_AT` reports can be added later.
+This warehouse models records the TTC feeds actually observed: vehicle GPS reports, service alerts, and collector polls. Trip-update payloads remain in the raw archive. The pipeline records those polls in `fct_feed_fetch` and does not decode stop predictions. GTFS shape points stay in the lake for later visualization. Inferred stop visits from `STOPPED_AT` reports can be added later.
 
-Marts live in the `transit` schema. Staging stays in `transit_staging`. Every dimension has an unknown member with key `-1`. Facts always store resolvable foreign keys. DuckDB enforces those keys on table models. `fct_vehicle_position` stays incremental, so its keys are checked with relationship tests: DuckDB cannot rebuild a referenced dimension while an incremental table still holds a foreign key to it.
+Marts live in the `transit` schema. Staging stays in `transit_staging`. Every dimension has an unknown member with key `-1`. Facts always store resolvable foreign keys. Those keys are checked with relationship tests: DuckDB cannot merge an incremental parent row while a child table still holds a foreign key to it. Mart tables are incremental and merge on their primary keys. Incremental runs read newly ingested lake hours and GTFS versions, using the lake `date`/`hour` partitions and source timestamps such as `feed_timestamp`, `fetched_at`, `last_seen_at`, and `archived_at`.
 
 Paste either Mermaid block into draw.io with **Arrange > Insert > Advanced > Mermaid**. Dimension tables are blue. Reference tables are amber. Fact and aggregate tables are green. Bridge tables are purple.
 
@@ -268,7 +268,8 @@ flowchart TD
 | `dim_route` | `route_key` | `mode`, `route_id` |
 | `dim_stop` | `stop_key` | `mode`, `stop_id` |
 | `dim_trip` | `trip_key` | `gtfs_feed`, `gtfs_sha`, `trip_id` |
-| `dim_vehicle` | `vehicle_key` | `vehicle_id` |
+| `dim_vehicle` | `vehicle_key` | `vehicle_id`; `first_seen_at`, `last_seen_at` |
+| `dim_route`, `dim_stop`, `dim_trip` | see above | `archived_at` from the GTFS version |
 | `fct_vehicle_position` | `vehicle_position_key` | `vehicle_id`, `vehicle_timestamp` |
 | `fct_alert` | `alert_key` | `alert_id`, `description_text` |
 | `fct_feed_fetch` | `feed_fetch_key` | `feed`, `poll_started_at`, `fetched_at` |

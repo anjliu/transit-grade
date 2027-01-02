@@ -1,4 +1,6 @@
 -- GTFS route_type codes used by TTC, plus any extra codes that appear in the schedules.
+{{ config(unique_key='route_type_key') }}
+
 with observed as (
     select distinct route_type
     from {{ ref('stg_gtfs_routes') }}

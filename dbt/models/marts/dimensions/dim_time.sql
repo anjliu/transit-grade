@@ -1,4 +1,6 @@
 -- Minute-of-day clock, plus the unknown member. time_key 0 is 00:00; 1439 is 23:59.
+{{ config(unique_key='time_key') }}
+
 select
     {{ unknown_key() }}::integer as time_key,
     null::integer as hour,

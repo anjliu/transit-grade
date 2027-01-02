@@ -1,3 +1,5 @@
+{{ config(unique_key='direction_key') }}
+
 select * from (
     values
         ({{ unknown_key() }}, null::integer, 'Unknown'),

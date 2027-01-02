@@ -8,8 +8,10 @@ macro-paths: ["macros"]
 
 vars:
   local_timezone: America/Toronto
-  # Recompute this many hours of fact rows so late predictions and rewritten hours can upsert.
-  incremental_lookback_hours: 48
+  # Lake partitions written by the current ingest, such as date=2027-01-02/hour=04.
+  incremental_hours: []
+  # Number of GTFS versions written by the current ingest.
+  incremental_gtfs_written: 0
 
 models:
   transit_grade:
@@ -17,7 +19,9 @@ models:
       +materialized: view
       +schema: staging
     marts:
-      +materialized: table
+      +materialized: incremental
+      +incremental_strategy: merge
+      +on_schema_change: append_new_columns
 
 on-run-end:
   - "{{ drop_retired_relations() }}"

@@ -261,6 +261,10 @@ models:
       - name: vehicle_id
         data_type: varchar
         constraints: [{type: not_null}]
+      - name: first_seen_at
+        data_type: timestamp with time zone
+      - name: last_seen_at
+        data_type: timestamp with time zone
 
   - name: dim_route
     description: Type 1 route. Join on mode as well as route_id.
@@ -278,18 +282,20 @@ models:
         constraints: [{type: not_null}]
       - name: mode_key
         data_type: integer
-        constraints:
-          - type: not_null
-          - type: foreign_key
-            to: ref('dim_mode')
-            to_columns: [mode_key]
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_mode')
+                field: mode_key
       - name: route_type_key
         data_type: integer
-        constraints:
-          - type: not_null
-          - type: foreign_key
-            to: ref('dim_route_type')
-            to_columns: [route_type_key]
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_route_type')
+                field: route_type_key
       - name: mode
         data_type: varchar
         constraints: [{type: not_null}]
@@ -304,6 +310,8 @@ models:
         data_type: integer
       - name: route_color
         data_type: varchar
+      - name: archived_at
+        data_type: timestamp with time zone
 
   - name: dim_stop
     description: Type 1 stop. One row per realtime stop ID, with a shared canonical stop ID.
@@ -321,18 +329,20 @@ models:
         constraints: [{type: not_null}]
       - name: mode_key
         data_type: integer
-        constraints:
-          - type: not_null
-          - type: foreign_key
-            to: ref('dim_mode')
-            to_columns: [mode_key]
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_mode')
+                field: mode_key
       - name: location_type_key
         data_type: integer
-        constraints:
-          - type: not_null
-          - type: foreign_key
-            to: ref('dim_location_type')
-            to_columns: [location_type_key]
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_location_type')
+                field: location_type_key
       - name: parent_stop_key
         data_type: bigint
         constraints:
@@ -366,6 +376,8 @@ models:
         data_type: integer
       - name: parent_station
         data_type: varchar
+      - name: archived_at
+        data_type: timestamp with time zone
 
   - name: dim_trip
     description: Archived GTFS trips with validity windows so facts can resolve trip_id as of a date.
@@ -383,18 +395,20 @@ models:
         constraints: [{type: not_null}]
       - name: route_key
         data_type: bigint
-        constraints:
-          - type: not_null
-          - type: foreign_key
-            to: ref('dim_route')
-            to_columns: [route_key]
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_route')
+                field: route_key
       - name: direction_key
         data_type: integer
-        constraints:
-          - type: not_null
-          - type: foreign_key
-            to: ref('dim_direction')
-            to_columns: [direction_key]
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_direction')
+                field: direction_key
       - name: gtfs_feed
         data_type: varchar
         constraints: [{type: not_null}]
@@ -421,6 +435,8 @@ models:
         data_type: date
       - name: valid_to
         data_type: date
+      - name: archived_at
+        data_type: timestamp with time zone
       - name: mode
         data_type: varchar
         constraints: [{type: not_null}]

@@ -1,7 +1,12 @@
+{{ config(unique_key='vehicle_status_key') }}
+
 with observed as (
     select distinct current_status
     from {{ ref('stg_vehicle_positions') }}
     where current_status is not null and current_status <> ''
+    {% if is_incremental() and var('incremental_hours', []) | length > 0 %}
+        and {{ new_realtime_hours() }}
+    {% endif %}
 )
 
 select

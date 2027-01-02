@@ -1,3 +1,5 @@
+{{ config(unique_key='location_type_key') }}
+
 select * from (
     values
         ({{ unknown_key() }}, null::integer, 'Unknown'),

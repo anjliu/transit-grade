@@ -1,7 +1,12 @@
+{{ config(unique_key='alert_effect_key') }}
+
 with observed as (
     select distinct effect
-    from {{ ref('stg_alerts') }}
+    from {{ ref('stg_alert_hours') }}
     where effect is not null and effect <> ''
+    {% if is_incremental() and var('incremental_hours', []) | length > 0 %}
+        and {{ new_realtime_hours() }}
+    {% endif %}
 )
 
 select

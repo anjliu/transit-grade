@@ -49,25 +49,6 @@ VEHICLE_POSITIONS = pa.schema(
     ]
 )
 
-STOP_PREDICTIONS = pa.schema(
-    [
-        ("feed", pa.string()),
-        ("trip_id", pa.string()),
-        ("direction_label", pa.string()),
-        ("route_id", pa.string()),
-        ("vehicle_id", pa.string()),
-        ("trip_schedule_relationship", pa.string()),
-        ("stop_sequence", pa.int32()),
-        ("stop_id", pa.string()),
-        ("stop_schedule_relationship", pa.string()),
-        ("first_seen_at", TIMESTAMP),
-        ("first_predicted_at", TIMESTAMP),
-        ("last_seen_at", TIMESTAMP),
-        ("last_predicted_at", TIMESTAMP),
-        ("observations", pa.int32()),
-    ]
-)
-
 ALERTS = pa.schema(
     [
         ("alert_id", pa.string()),
@@ -85,7 +66,6 @@ ALERTS = pa.schema(
 SCHEMAS: dict[str, pa.Schema] = {
     "feed_fetches": FEED_FETCHES,
     "vehicle_positions": VEHICLE_POSITIONS,
-    "stop_predictions": STOP_PREDICTIONS,
     "alerts": ALERTS,
 }
 
@@ -115,15 +95,14 @@ def _english(text: Any) -> str | None:
 class HourDecoder:
     """Accumulates decoded rows across every bundle in one UTC hour.
 
-    Vehicle positions are de-duplicated on (vehicle_id, vehicle_timestamp). Trip updates are not
-    stored prediction-by-prediction (tens of millions of rows a day): only the first and last
-    prediction per trip and stop are kept. The raw bundles remain the full record.
+    Vehicle positions are de-duplicated on (vehicle_id, vehicle_timestamp). Trip-update
+    payloads stay in the raw archive: each poll is recorded in feed_fetches, and the
+    prediction entities are not written to the lake.
     """
 
     def __init__(self) -> None:
         self._fetches: list[dict[str, Any]] = []
         self._vehicles: dict[tuple[str, int], dict[str, Any]] = {}
-        self._predictions: dict[tuple[str, str, str, int, str], dict[str, Any]] = {}
         self._alerts: dict[tuple[str, str], dict[str, Any]] = {}
 
     def add_bundle(self, path: Path) -> None:
@@ -176,8 +155,6 @@ class HourDecoder:
         seen_at = _ts(message.header.timestamp) or fetched_at
         if feed == "vehicles":
             self._add_vehicles(message, seen_at)
-        elif feed in ("trips", "subway_trips"):
-            self._add_trip_updates(feed, message, seen_at)
         elif feed == "alerts":
             self._add_alerts(message, seen_at)
 
@@ -206,41 +183,6 @@ class HourDecoder:
                 "stop_id": v.stop_id or None,
                 "occupancy_status": _enum_name(v, "occupancy_status"),
             }
-
-    def _add_trip_updates(self, feed: str, message: Any, seen_at: datetime) -> None:
-        for entity in message.entity:
-            if not entity.HasField("trip_update"):
-                continue
-            update = entity.trip_update
-            # Subway entity ids look like "subway-194406349|South"; one trip can appear twice.
-            label = entity.id.partition("|")[2] if feed == "subway_trips" else ""
-            trip_relationship = _enum_name(update.trip, "schedule_relationship")
-            for stop in update.stop_time_update:
-                epoch = stop.arrival.time or stop.departure.time
-                predicted_at = _ts(epoch)
-                key = (feed, update.trip.trip_id, label, stop.stop_sequence, stop.stop_id)
-                row = self._predictions.get(key)
-                if row is None:
-                    row = self._predictions[key] = {
-                        "feed": feed,
-                        "trip_id": update.trip.trip_id,
-                        "direction_label": label or None,
-                        "stop_sequence": stop.stop_sequence,
-                        "stop_id": stop.stop_id or None,
-                        "first_seen_at": seen_at,
-                        "first_predicted_at": predicted_at,
-                        "last_seen_at": seen_at,
-                        "observations": 0,
-                    }
-                elif seen_at < row["last_seen_at"]:
-                    continue
-                row["route_id"] = update.trip.route_id or None
-                row["vehicle_id"] = update.vehicle.id or None
-                row["trip_schedule_relationship"] = trip_relationship
-                row["stop_schedule_relationship"] = _enum_name(stop, "schedule_relationship")
-                row["last_seen_at"] = seen_at
-                row["last_predicted_at"] = predicted_at
-                row["observations"] += 1
 
     def _add_alerts(self, message: Any, seen_at: datetime) -> None:
         for entity in message.entity:
@@ -272,9 +214,6 @@ class HourDecoder:
             "feed_fetches": self._fetches,
             "vehicle_positions": sorted(
                 self._vehicles.values(), key=lambda r: (r["route_id"] or "", r["vehicle_id"])
-            ),
-            "stop_predictions": sorted(
-                self._predictions.values(), key=lambda r: (r["route_id"] or "", r["trip_id"])
             ),
             "alerts": list(self._alerts.values()),
         }

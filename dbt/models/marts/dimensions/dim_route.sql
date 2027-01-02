@@ -1,6 +1,8 @@
 -- Type 1 route dimension. Surface route 1 and subway route 1 stay distinct.
 -- Observed realtime or alert route IDs that are missing from the latest GTFS are kept
 -- so facts can still resolve a foreign key.
+{{ config(unique_key='route_key') }}
+
 with latest as (
     select
         case when r.gtfs_feed = 'surface' then 'surface' else 'subway' end as mode,
@@ -8,7 +10,8 @@ with latest as (
         r.route_short_name,
         r.route_long_name,
         r.route_type,
-        r.route_color
+        r.route_color,
+        v.archived_at
     from {{ ref('stg_gtfs_routes') }} as r
     inner join {{ ref('stg_gtfs_versions') }} as v using (gtfs_feed, gtfs_sha)
     where r.gtfs_feed = 'surface' or r.route_type = 1
@@ -52,7 +55,8 @@ combined as (
         l.route_short_name,
         l.route_long_name,
         l.route_type,
-        l.route_color
+        l.route_color,
+        l.archived_at
     from latest as l
     full outer join observed as o
         on l.mode = o.mode and l.route_id = o.route_id
@@ -67,7 +71,8 @@ select
     'Unknown' as route_short_name,
     'Unknown' as route_long_name,
     null::integer as route_type,
-    null::varchar as route_color
+    null::varchar as route_color,
+    null::timestamptz as archived_at
 
 union all
 
@@ -80,7 +85,8 @@ select
     c.route_short_name,
     c.route_long_name,
     c.route_type,
-    c.route_color
+    c.route_color,
+    c.archived_at
 from combined as c
 inner join {{ ref('dim_mode') }} as m on m.mode = c.mode
 left join {{ ref('dim_route_type') }} as rt on rt.route_type = c.route_type

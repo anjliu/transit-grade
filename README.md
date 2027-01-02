@@ -70,10 +70,12 @@ uv run dbt docs serve --project-dir dbt --profiles-dir dbt --target dev
 
 Things to know before analyzing:
 
-- Prediction facts are excluded for now. GPS reports, alerts, and polls are the observed events.
+- GPS reports, alerts, and polls are the observed events. The collector still archives `trips` and `subway_trips` payloads; the pipeline records those polls and leaves the prediction entities in the raw archive.
 - Join facts to dimensions on the surrogate keys. Unknown or missing values use key `-1`.
 - Join routes and stops on `mode` as well as the ID. Surface route 1 is a shuttle bus; subway route 1 is Line 1.
 - `dim_trip` keeps every archived schedule version. A GPS report matches the surface trip whose `valid_from`/`valid_to` covers the report's Toronto date.
+- GTFS shape points stay in the lake for later visualization. Join them through `dim_trip.shape_id` and the schedule version.
 - Short collection windows over-represent early vehicles. Check `agg_feed_coverage` first.
+- Mart tables load incrementally. A normal pipeline run merges only newly ingested lake hours and GTFS versions. Use `--full-refresh` to rebuild them.
 
 Contains information licensed under the Open Government Licence – Toronto.

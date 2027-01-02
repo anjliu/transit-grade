@@ -13,12 +13,17 @@
 
 {#
   Read every hourly Parquet file for one decoded realtime table, such as
-  vehicle_positions, stop_predictions, alerts, or feed_fetches.
+  vehicle_positions, alerts, or feed_fetches.
   Files live at <lake>/<table>/date=YYYY-MM-DD/hour=HH/*.parquet.
-  Hive partition columns are left off; the files already store those timestamps.
+  Hive partitioning exposes the lake date and hour so incremental models can
+  read only newly ingested partitions.
 #}
 {% macro realtime(table) -%}
-    read_parquet('{{ lake_root() }}/{{ table }}/date=*/hour=*/*.parquet', hive_partitioning=false)
+    read_parquet(
+        '{{ lake_root() }}/{{ table }}/date=*/hour=*/*.parquet',
+        hive_partitioning=true,
+        union_by_name=true
+    )
 {%- endmacro %}
 
 {#
@@ -30,22 +35,4 @@
 #}
 {% macro gtfs(table) -%}
     read_parquet('{{ lake_root() }}/gtfs/{{ table }}/*/*/*.parquet', hive_partitioning=true, union_by_name=true)
-{%- endmacro %}
-
-{#
-  Convert a GTFS HH:MM:SS clock string into seconds after the service-day origin.
-  Hours may be 24 or greater, because GTFS keeps overnight trips on the same
-  service date instead of wrapping at midnight.
-#}
-{% macro gtfs_seconds(column) -%}
-    (split_part({{ column }}, ':', 1)::int * 3600 + split_part({{ column }}, ':', 2)::int * 60 + split_part({{ column }}, ':', 3)::int)
-{%- endmacro %}
-
-{#
-  Turn a service date plus GTFS seconds into a timestamptz in local_timezone.
-  GTFS counts those seconds from noon minus 12 hours on the service date, not
-  from local midnight, so the same offset still works on DST change days.
-#}
-{% macro service_time(service_date, seconds) -%}
-    (timezone('{{ var("local_timezone") }}', {{ service_date }}::timestamp + interval 12 hour) - interval 12 hour + to_seconds({{ seconds }}))
 {%- endmacro %}
